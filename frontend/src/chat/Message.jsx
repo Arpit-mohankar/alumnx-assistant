@@ -3,7 +3,7 @@ import { getJson, send } from "../api.js";
 import { dollars, number, RichText, time } from "../format.jsx";
 import Icon from "./Icon.jsx";
 
-const RATINGS = [
+export const RATINGS = [
   ["happy", "😊", "Happy"],
   ["neutral", "😐", "Neutral"],
   ["not_happy", "🙁", "Not happy"],
@@ -41,10 +41,11 @@ const STEP_NAMES = {
   read_resume: "Read resume",
   check_reply: "Check reply",
   classify: "Label for analytics",
+  embed_kb: "Load Knowledge Base",
 };
 export const stepName = (step) => STEP_NAMES[step] ?? step;
 
-export function Steps({ steps, showTime = true }) {
+export function Steps({ steps, showTime = true, describe }) {
   return (
     <div className="steps">
       <table>
@@ -63,6 +64,7 @@ export function Steps({ steps, showTime = true }) {
               <td>
                 {stepName(s.step)}
                 {s.error && " (failed)"}
+                {describe && <small>{describe(s)}</small>}
               </td>
               {showTime && <td>{(s.duration_ms / 1000).toFixed(1)}s</td>}
               <td>{s.model ? number(s.input_tokens) : "–"}</td>
@@ -123,7 +125,8 @@ function ReplyFooter({ message }) {
   );
 }
 
-export default function Message({ message }) {
+/** `footer` replaces the rating buttons, so the dashboard can show a chat without changing it. */
+export default function Message({ message, footer }) {
   const fromUser = message.role === "user";
   return (
     <article className={fromUser ? "bubble user" : "bubble"} aria-label={fromUser ? "You" : "Assistant"}>
@@ -143,7 +146,7 @@ export default function Message({ message }) {
         {time(message.created_at)}
         {fromUser && message.id && <Icon name="ticks" size={16} />}
       </span>
-      {!fromUser && <ReplyFooter message={message} />}
+      {!fromUser && (footer ?? <ReplyFooter message={message} />)}
     </article>
   );
 }

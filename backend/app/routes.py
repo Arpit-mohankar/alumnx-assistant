@@ -303,7 +303,7 @@ def summary(days: int = 30):
                   coalesce(sum(output_tokens + thinking_tokens), 0)::int as output_tokens,
                   coalesce(sum(cost_usd), 0)::float as cost_usd,
                   count(*) filter (where error is not null)::int as errors
-                from trace_steps where {in_range}""", since),
+                from trace_steps where {in_range} and step <> 'eval_queries'""", since),
         "question_types": db.query(replies + " select question_type as label, count(*)::int as count from r where question_type is not null group by 1 order by 2 desc", since),
         "human": db.query(replies + " select rating as label, count(*)::int as count from r where rating is not null group by 1", since),
         "ai": db.query(replies + " select sentiment as label, count(*)::int as count from r where sentiment is not null and rating is null group by 1", since),
@@ -311,7 +311,7 @@ def summary(days: int = 30):
         "daily": db.query(
             f"""select (created_at at time zone 'Asia/Kolkata')::date as day,
                   sum(input_tokens + output_tokens + thinking_tokens)::int as tokens, sum(cost_usd)::float as cost_usd
-                from trace_steps where {in_range} group by 1 order by 1""", since),
+                from trace_steps where {in_range} and step <> 'eval_queries' group by 1 order by 1""", since),
         "steps": db.query(
             f"""select step, count(*)::int as calls, sum(input_tokens + output_tokens + thinking_tokens)::int as tokens,
                   sum(cost_usd)::float as cost_usd,
