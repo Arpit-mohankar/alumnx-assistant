@@ -19,3 +19,6 @@ __pycache__/
 # local browser tests
 .playwright-mcp/
 evals/.ui-check.js
+.vercel
+.env*
+!.env.example
