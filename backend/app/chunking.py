@@ -44,7 +44,9 @@ class _Section:
 
 
 def _text(el) -> str:
-    return " ".join("".join(t.text or "" for t in p.iter(W + "t")).strip() for p in el.iter(W + "p")).strip()
+    text = " ".join("".join(t.text or "" for t in p.iter(W + "t")).strip() for p in el.iter(W + "p")).strip()
+    # The curriculum table puts the weekly project and the Saturday project in one cell. Keep them apart.
+    return text.replace(" Sat: ", "; Saturday session: ")
 
 
 def _split_table(rows: list[str], limit: int) -> list[str]:

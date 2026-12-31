@@ -11,9 +11,9 @@ The Knowledge Base is split by headings into 32 chunks ([chunking.py](../backend
 ## One message, start to finish
 
 1. The API checks the guest cookie, rate limit and daily budget.
-2. If a resume is attached, Gemini 3.1 Flash-Lite turns it into a short profile. The file is not saved.
+2. If a resume is attached, the app extracts its text, removes contact details, and Gemini 3.1 Flash-Lite turns it into a short profile. The file is not saved.
 3. The agent picks a tool: search_kb, search_jobs or recommend_jobs.
-4. search_kb combines vector and keyword search and returns the best 5 chunks. If they don't hold the answer, the agent searches once more, then says it is not in the Knowledge Base.
+4. search_kb finds the 8 closest chunks by meaning (vector search). If they don't hold the answer, the agent searches once more, then says it is not in the Knowledge Base.
 5. Job tools search the Alumnx portal through MCP. The app removes duplicates, filters on location and experience, and ranks what is left.
 6. The app drops citations that were not retrieved and attaches the portal's own job links.
 7. The reply appears in the chat. Flash-Lite then labels the question type and sentiment, and flags unanswered questions.

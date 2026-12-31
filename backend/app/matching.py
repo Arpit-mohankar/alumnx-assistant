@@ -16,6 +16,14 @@ ALIASES = {
 }
 
 
+# A broad skill is not missing when the resume lists a tool that shows it.
+SHOWN_BY = {
+    "sql": {"postgresql", "postgres", "mysql", "sqlite", "sql server"},
+    "machine learning": {"scikit-learn", "xgboost", "pytorch", "tensorflow", "lightgbm"},
+    "experimentation": {"a/b testing"},
+}
+
+
 class RankedJob(BaseModel):
     id: str
     score: int = Field(ge=0, le=100, description="How well the job fits this person")
@@ -93,10 +101,15 @@ def recommend(trace: Trace, profile: Profile, location: str = "") -> list[dict]:
             if location_fits(j, location or profile.country) and experience_fits(j, profile.years_experience)
         ]
         step.detail = {"before": len(jobs), "after": len(fits)}
-    return rank(trace, about, fits[:MAX_TO_RANK]) if fits else []
+    return rank(trace, about, fits[:MAX_TO_RANK], profile.skills) if fits else []
 
 
-def rank(trace: Trace, about: str, jobs: list[Job]) -> list[dict]:
+def really_missing(missing: list[str], skills: list[str]) -> list[str]:
+    have = {s.lower() for s in skills}
+    return [m for m in missing if m.lower() not in have and not SHOWN_BY.get(m.lower(), set()) & have]
+
+
+def rank(trace: Trace, about: str, jobs: list[Job], skills: list[str]) -> list[dict]:
     listing = [
         {"id": j.id, "title": j.title, "company": j.company, "experience": j.experience if j.years else "not stated", "mode": j.mode,
          "locations": j.locations, "skills": j.skills}
@@ -124,4 +137,6 @@ def rank(trace: Trace, about: str, jobs: list[Job]) -> list[dict]:
         return [card(j) for j in jobs[:MAX_SHOWN]]
     unique = {r.id: r for r in ranked if r.id in by_id}
     best = sorted(unique.values(), key=lambda r: r.score, reverse=True)
+    for r in best:
+        r.missing_skills = really_missing(r.missing_skills, skills)
     return [card(by_id[r.id], r) for r in best[:MAX_SHOWN]]

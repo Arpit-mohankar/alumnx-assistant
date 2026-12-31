@@ -46,6 +46,11 @@ def test_follow_up_sees_earlier_messages(guest, model):
     assert sent == ["What is the fee?", "It is Fact 1. Not this.", "And when does it start?"]
 
 
+def test_our_own_job_note_never_reaches_the_user(guest, model):
+    model.say(text_part("I found one role in Pune.\n\n(Job card shown: Engineer at X (missing: none noted))"))
+    assert events(guest.post("/api/chat", json={"text": "any in Pune?"}))["reply"]["content"] == "I found one role in Pune."
+
+
 def test_chats_are_private_to_each_guest(guest, model):
     result = ask(guest, model)
     chat, message = result["start"]["conversation_id"], result["reply"]["id"]

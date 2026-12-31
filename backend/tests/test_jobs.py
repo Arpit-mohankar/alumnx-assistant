@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from app import jobs_mcp, matching
@@ -47,6 +49,22 @@ def test_duplicates_are_merged(monkeypatch):
     assert jobs[0].mode == "office" and jobs[0].skills == ("Python", "SQL")
 
 
+def test_one_failed_search_keeps_the_others(monkeypatch):
+    class FakeClient:
+        def __init__(self, *args, **kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): return False
+        async def call_tool(self, name, args):
+            if args["keyword"] == "bad":
+                raise TimeoutError
+            return SimpleNamespace(is_error=False, content=[SimpleNamespace(text=KEYWORD_STYLE)])
+    monkeypatch.setattr(jobs_mcp, "Client", FakeClient)
+    search = lambda *words: jobs_mcp.search(Trace(), [("search_jobs_by_keyword", {"keyword": w}) for w in words])
+    assert len(search("bad", "AI Engineer")) == 2
+    with pytest.raises(jobs_mcp.JobsUnavailable):
+        search("bad", "bad")
+
+
 def test_portal_failure_hides_the_secret_link():
     with pytest.raises(jobs_mcp.JobsUnavailable) as e:
         jobs_mcp.search(Trace(), [("search_jobs_by_keyword", {"keyword": "x"})])
@@ -82,12 +100,13 @@ def test_senior_job_marked_fresher_counts_as_not_stated():
 
 
 def test_ranking_cannot_invent_jobs_or_links(model):
-    model.say(text_part('{"jobs":[{"id":"fake","score":99,"reason":"x","missing_skills":[]},{"id":"a","score":80,"reason":"ok","missing_skills":["Go"]}]}'))
-    [card] = matching.rank(Trace(), "candidate", [job()])
+    model.say(text_part('{"jobs":[{"id":"fake","score":99,"reason":"x","missing_skills":[]},{"id":"a","score":80,"reason":"ok","missing_skills":["Go","SQL"]}]}'))
+    [card] = matching.rank(Trace(), "candidate", [job()], ["PostgreSQL"])
     assert (card["id"], card["url"], card["score"]) == ("a", "https://alumnx.com/jobs/a", 80)
+    assert card["missing_skills"] == ["Go"]  # PostgreSQL on the resume already shows SQL
 
 
 def test_bad_ranking_falls_back_to_filtered_jobs(model):
     model.say(text_part("not json"))
-    [card] = matching.rank(Trace(), "candidate", [job()])
+    [card] = matching.rank(Trace(), "candidate", [job()], ["PostgreSQL"])
     assert card["id"] == "a" and card["score"] is None

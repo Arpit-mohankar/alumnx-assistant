@@ -1,11 +1,12 @@
 import io
 import zipfile
+from xml.etree import ElementTree as ET
 
 import pytest
 
 from app import gemini
 from app.agent import number_citations
-from app.chunking import _split_paragraphs
+from app.chunking import _split_paragraphs, _text
 from app.resume import ResumeError, extract_text, remove_contact_details
 from app.trace import Trace, cost_usd
 from conftest import text_part
@@ -19,6 +20,11 @@ def docx(text):
     with zipfile.ZipFile(buffer, "w") as z:
         z.writestr("word/document.xml", f"<w:document {NS}><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>")
     return buffer.getvalue()
+
+
+def test_weekly_and_saturday_projects_stay_apart():
+    cell = ET.fromstring(f"<w:tc {NS}><w:p><w:r><w:t>The RAG Chatbot</w:t></w:r></w:p><w:p><w:r><w:t>Sat: AI Orchard Agent</w:t></w:r></w:p></w:tc>")
+    assert _text(cell) == "The RAG Chatbot; Saturday session: AI Orchard Agent"
 
 
 def test_reads_word_file():

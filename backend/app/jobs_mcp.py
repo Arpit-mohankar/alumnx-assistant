@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import re
+import time
 from dataclasses import dataclass, field, replace
 
 from mcp import Client
@@ -86,10 +87,12 @@ def parse_jobs(text: str) -> list[Job]:
 
 async def _call_all(calls: list[tuple[str, dict]]) -> list[str]:
     async with Client(MCP_URL, read_timeout_seconds=15) as client:
-        results = await asyncio.gather(*(client.call_tool(name, args) for name, args in calls))
-    if any(getattr(r, "is_error", False) for r in results):
+        results = await asyncio.gather(*(client.call_tool(name, args) for name, args in calls), return_exceptions=True)
+    # One failed search should not lose the others.
+    worked = [r for r in results if not isinstance(r, BaseException) and not getattr(r, "is_error", False)]
+    if not worked:
         raise JobsUnavailable("The jobs portal returned an error")
-    return ["\n".join(getattr(c, "text", "") for c in r.content) for r in results]
+    return ["\n".join(getattr(c, "text", "") for c in r.content) for r in worked]
 
 
 def search(trace: Trace, calls: list[tuple[str, dict]]) -> list[Job]:
@@ -108,6 +111,7 @@ def search(trace: Trace, calls: list[tuple[str, dict]]) -> list[Job]:
                     # "from None" keeps the secret URL out of any error log.
                     raise JobsUnavailable("The jobs portal did not respond") from None
                 step.detail["retries"] = 1
+                time.sleep(1)
         found: dict[str, Job] = {}
         for job in (j for text in texts for j in parse_jobs(text)):
             found[job.id] = found[job.id].merge(job) if job.id in found else job

@@ -6,7 +6,7 @@ found the right chunk most often, so it is the only one used here.
 from . import db, gemini
 from .trace import Trace
 
-TOP_K = 5
+TOP_K = 8
 
 
 def search(trace: Trace, text: str) -> list[dict]:

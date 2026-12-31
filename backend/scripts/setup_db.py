@@ -16,6 +16,7 @@ from app.trace import Trace
 if not db.one("select to_regclass('public.kb_chunks') as t")["t"]:
     sql = (BACKEND.parent / "supabase" / "migrations" / "0001_init.sql").read_text(encoding="utf8")
     with db.pool.connection() as conn, conn.transaction():
+        conn.execute("create schema if not exists extensions")  # Supabase already has it, plain Postgres does not
         conn.execute(sql)
     print("Created tables")
 

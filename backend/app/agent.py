@@ -16,6 +16,7 @@ PROMPT = (Path(__file__).resolve().parents[1] / "prompts" / "system.md").read_te
 IST = timezone(timedelta(hours=5, minutes=30))
 MAX_TOOL_ROUNDS = 3
 HISTORY_MESSAGES = 10
+JOB_NOTE = re.compile(r"\s*\(Job cards? shown:.*", re.S)  # our own note in the history, which the model sometimes copies
 CITATION = re.compile(r"\s*\[(kb-\d+(?:\s*[,;]\s*kb-\d+)*)\]")
 
 
@@ -32,7 +33,7 @@ TOOLS = [
                 "search_kb",
                 "Search the Alumnx Knowledge Base: company, founder, programs, fees, dates, curriculum, career advice, "
                 "projects, success stories and the FDE Talent Hunt.",
-                {"query": {"type": "string", "description": "A complete question that makes sense without the chat"}},
+                {"query": {"type": "string", "description": "The user's full question, rewritten to make sense without the chat. Keep words such as when, how much or who. Leave out the name Alumnx: every section is about it, so it only blurs the search."}},
                 ["query"],
             ),
             _tool(
@@ -149,7 +150,7 @@ def run(trace: Trace, messages: list[dict], profile: Profile | None) -> Iterator
         contents.append(types.Content(role="user", parts=results))
 
     with trace.step("check_reply") as step:
-        raw = response.text or ""
+        raw = JOB_NOTE.sub("", response.text or "")
         reply.text, reply.citations = number_citations(raw, chunks)
         cited = set(re.findall(r"kb-\d+", raw))
         step.detail = {"citations_kept": len(reply.citations), "citations_dropped": len(cited - chunks.keys())}
