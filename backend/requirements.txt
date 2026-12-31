@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+google-genai
+mcp
+psycopg[binary,pool]
+pydantic
+python-dotenv
+python-multipart
+pypdf

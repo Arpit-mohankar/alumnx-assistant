@@ -1,0 +1,21 @@
+# secrets and local settings
+.env
+.env.*
+!.env.example
+.claude/
+.vercel/
+
+# source files from Alumnx, not ours to republish
+*Participant Guide.pdf
+Copy of Alumnx-AI-Labs-Overview.docx
+
+# build output
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+
+# local browser tests
+.playwright-mcp/
+evals/.ui-check.js
