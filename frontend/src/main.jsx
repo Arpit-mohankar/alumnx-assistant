@@ -7,6 +7,6 @@ const onDashboard = location.pathname.replace(/\/$/, "") === "/dashboard";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
-    {onDashboard ? <Suspense><Dashboard /></Suspense> : <Chat />}
+    {onDashboard ? <Suspense fallback={<p className="hint">Loading the dashboard…</p>}><Dashboard /></Suspense> : <Chat />}
   </StrictMode>,
 );
