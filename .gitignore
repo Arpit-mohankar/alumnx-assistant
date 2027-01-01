@@ -22,3 +22,6 @@ evals/.ui-check.js
 .vercel
 .env*
 !.env.example
+
+# private notes, never pushed or deployed
+notes/

@@ -2,7 +2,7 @@ import json
 
 from fastapi.testclient import TestClient
 
-from app import auth, db
+from app import analysis, auth, db
 from app.trace import Trace
 from conftest import call_part, text_part
 from google.genai import errors
@@ -91,6 +91,47 @@ def test_dashboard_needs_login_and_separates_human_from_ai(guest, model):
     # The shared labelling cost is split between the two replies.
     split = db.query("select input_tokens from trace_steps where step = 'classify'")
     assert [s["input_tokens"] for s in split] == [500, 500]
+
+
+def say_label(model, message_id, sentiment):
+    label = {"id": message_id, "question_type": "Programs and fees", "sentiment": sentiment, "unanswered": False}
+    model.say(text_part(json.dumps({"labels": [label]})))
+
+
+def sentiment_of(message_id):
+    return db.one("select sentiment from message_analysis where message_id = %s", (message_id,))["sentiment"]
+
+
+def test_a_reply_is_labelled_again_once_the_user_responds(guest, model):
+    first = ask(guest, model)
+    chat, reply = first["start"]["conversation_id"], first["reply"]["id"]
+    say_label(model, reply, "neutral")
+    assert analysis.label_pending() == 1
+    assert analysis.label_pending() == 0  # nothing new, so no second model call
+
+    db.query("insert into messages (conversation_id, role, content) values (%s, 'user', 'Thanks, that helped!')", (chat,))
+    say_label(model, reply, "happy")
+    assert analysis.label_pending() == 1
+    assert sentiment_of(reply) == "happy"
+    assert analysis.label_pending() == 0
+
+
+def test_a_response_sent_during_labelling_is_not_missed(guest, model, monkeypatch):
+    first = ask(guest, model)
+    chat, reply = first["start"]["conversation_id"], first["reply"]["id"]
+    generate = analysis.gemini.generate
+
+    def user_responds_meanwhile(*args, **kwargs):
+        db.query("insert into messages (conversation_id, role, content) values (%s, 'user', 'This is wrong')", (chat,))
+        return generate(*args, **kwargs)
+
+    say_label(model, reply, "neutral")
+    with monkeypatch.context() as patch:
+        patch.setattr(analysis.gemini, "generate", user_responds_meanwhile)
+        analysis.label_pending()
+    say_label(model, reply, "not_happy")
+    assert analysis.label_pending() == 1
+    assert sentiment_of(reply) == "not_happy"
 
 
 def test_limits(guest, model):
