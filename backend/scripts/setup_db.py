@@ -14,10 +14,11 @@ from app import db, gemini
 from app.trace import Trace
 
 if not db.one("select to_regclass('public.kb_chunks') as t")["t"]:
-    sql = (BACKEND.parent / "supabase" / "migrations" / "0001_init.sql").read_text(encoding="utf8")
+    migrations = sorted((BACKEND.parent / "supabase" / "migrations").glob("*.sql"))
     with db.pool.connection() as conn, conn.transaction():
         conn.execute("create schema if not exists extensions")  # Supabase already has it, plain Postgres does not
-        conn.execute(sql)
+        for migration in migrations:
+            conn.execute(migration.read_text(encoding="utf8"))
     print("Created tables")
 
 chunks = json.loads((BACKEND / "kb" / "chunks.json").read_text(encoding="utf8"))

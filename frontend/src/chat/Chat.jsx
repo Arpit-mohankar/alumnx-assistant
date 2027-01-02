@@ -170,7 +170,6 @@ export default function Chat() {
         <a className="dashboard-link" href="/dashboard">
           <Icon name="chart" size={20} />
           <span>Team dashboard</span>
-          <small>Login needed</small>
         </a>
       </aside>
 
@@ -203,6 +202,7 @@ export default function Chat() {
               {STARTERS.map((q) => (
                 <button key={q} disabled={Boolean(status)} onClick={() => ask(q)}>{q}</button>
               ))}
+              <small>Chats appear on a public dashboard with personal details hidden. Please don't share private information.</small>
             </div>
           )}
           {messages.map((message, i) => {
@@ -260,6 +260,7 @@ export default function Chat() {
           <li>PDF or Word (.docx), up to 4 MB.</li>
           <li>The file is not saved. We keep a short profile: skills, experience, education and location.</li>
           <li>We remove your email, phone number, links and name where we can find them before AI reads the rest.</li>
+          <li>Your job matches appear on a public dashboard, without your name or contact details.</li>
           <li>The hunt organisers can see the text sent to the AI, so please use a sample resume if yours is confidential.</li>
         </ul>
         <div className="actions">

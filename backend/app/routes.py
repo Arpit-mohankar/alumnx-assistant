@@ -1,6 +1,7 @@
 """The HTTP API. Every chat query is limited to the guest in the signed cookie."""
 import json
 import logging
+import re
 from collections.abc import Iterator
 from typing import Literal
 from uuid import UUID
@@ -11,7 +12,7 @@ from google.genai import errors
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from . import agent, analysis, auth, db, resume
+from . import agent, analysis, auth, db, privacy, resume
 from .config import DAILY_BUDGET_USD
 from .trace import Trace
 
@@ -19,6 +20,7 @@ log = logging.getLogger("alumnx")
 router = APIRouter(prefix="/api")
 
 PER_MINUTE, PER_DAY = 8, 80
+RESUME_TITLE, RESUME_MESSAGE = "Resume and job matches", "📄 Resume uploaded"
 BUSY = "I'm getting a lot of questions right now. Please try again in a minute."
 FULL = "I've reached today's usage limit. Please come back tomorrow, or write to support@alumnx.com."
 
@@ -32,23 +34,23 @@ class RatingIn(BaseModel):
     rating: Literal["happy", "neutral", "not_happy"]
 
 
-class LoginIn(BaseModel):
-    password: str = Field(max_length=200)
-
-
 # ---------- helpers ----------
+
+def _budget_left() -> bool:
+    spent = db.one("select coalesce(sum(cost_usd), 0) as usd from trace_steps where created_at > date_trunc('day', now())")
+    return float(spent["usd"]) < DAILY_BUDGET_USD
+
 
 def _check_limits(guest: UUID) -> None:
     row = db.one(
         """select
              count(*) filter (where m.created_at > now() - interval '1 minute') as minute,
-             count(*) as day,
-             (select coalesce(sum(cost_usd), 0) from trace_steps where created_at > date_trunc('day', now())) as spent
+             count(*) as day
            from messages m join conversations c on c.id = m.conversation_id
            where c.guest_id = %s and m.role = 'user' and m.created_at > now() - interval '1 day'""",
         (guest,),
     )
-    if float(row["spent"]) >= DAILY_BUDGET_USD:
+    if not _budget_left():
         raise HTTPException(429, FULL)
     if row["minute"] >= PER_MINUTE or row["day"] >= PER_DAY:
         raise HTTPException(429, "You're sending messages very quickly. Please wait a minute and try again.")
@@ -64,8 +66,11 @@ def _own_conversation(guest: UUID, conversation_id: UUID) -> dict:
 def _open_conversation(guest: UUID, conversation_id: UUID | None, title: str) -> UUID:
     if conversation_id:
         return _own_conversation(guest, conversation_id)["id"]
-    short = title if len(title) <= 48 else title[:47].rstrip() + "…"
-    return db.one("insert into conversations (guest_id, title) values (%s, %s) returning id", (guest, short))["id"]
+    return db.one("insert into conversations (guest_id, title) values (%s, %s) returning id", (guest, _short(title)))["id"]
+
+
+def _short(title: str) -> str:
+    return title if len(title) <= 48 else title[:47].rstrip() + "…"
 
 
 def _add_message(conversation_id: UUID, role: str, content: str, citations=(), jobs=()) -> dict:
@@ -171,8 +176,8 @@ def upload_resume(
         text = resume.extract_text(file.file.read(resume.MAX_BYTES + 1))
     except resume.ResumeError as e:
         raise HTTPException(422, str(e)) from None
-    conversation_id = _open_conversation(guest, conversation_id, "Resume and job matches")
-    user_message = _add_message(conversation_id, "user", "📄 Resume uploaded")
+    conversation_id = _open_conversation(guest, conversation_id, RESUME_TITLE)
+    user_message = _add_message(conversation_id, "user", RESUME_MESSAGE)
     trace = Trace()
 
     def work():
@@ -252,16 +257,16 @@ def rate(message_id: int, body: RatingIn, guest: UUID = Depends(auth.require_gue
 
 
 @router.get("/messages/{message_id}/trace")
-def message_trace(message_id: int, request: Request):
-    guest = auth.current_guest(request)
-    allowed = auth.is_admin(request) or (
-        guest and db.one(
-            "select 1 from messages m join conversations c on c.id = m.conversation_id where m.id = %s and c.guest_id = %s",
-            (message_id, guest),
-        )
-    )
-    if not allowed:
+def message_trace(message_id: int, guest: UUID = Depends(auth.require_guest)):
+    if not db.one(
+        "select 1 from messages m join conversations c on c.id = m.conversation_id where m.id = %s and c.guest_id = %s",
+        (message_id, guest),
+    ):
         raise HTTPException(404, "That message was not found.")
+    return _trace(message_id)
+
+
+def _trace(message_id: int) -> list[dict]:
     return db.query(
         """select step, model, input_tokens, cached_tokens, output_tokens, thinking_tokens, cost_usd::float as cost_usd,
              duration_ms, detail, error from trace_steps where message_id = %s order by id""",
@@ -271,20 +276,40 @@ def message_trace(message_id: int, request: Request):
 
 # ---------- dashboard ----------
 
-@router.post("/admin/login", status_code=204)
-def login(body: LoginIn, request: Request, response: Response):
-    auth.admin_login(request, response, body.password)
+# Anyone can open the dashboard, so all text from a chat goes through _public before it leaves the server.
+
+def _private(conversation_ids: list[UUID]) -> dict[UUID, dict | None]:
+    """The personal details found in each chat, or None while any of its messages is still unchecked."""
+    rows = db.query("select conversation_id, private from messages where role = 'user' and conversation_id = any(%s)", (conversation_ids,))
+    found: dict[UUID, dict | None] = {i: {"names": [], "other": []} for i in conversation_ids}
+    for row in rows:
+        chat = found[row["conversation_id"]]
+        if row["private"] is None:
+            found[row["conversation_id"]] = None
+        elif chat is not None:
+            chat["names"] += row["private"]["names"]
+            chat["other"] += row["private"]["other"]
+    return found
 
 
-@router.post("/admin/logout", status_code=204)
-def logout(response: Response):
-    response.delete_cookie(auth.ADMIN, path="/")
+def _public(text: str, private: dict | None) -> str:
+    return privacy.WAITING if private is None else privacy.mask(text, private)
 
 
-@router.get("/admin/summary", dependencies=[Depends(auth.require_admin)])
+def _public_title(first_message: str | None, private: dict | None) -> str:
+    """Made from the whole first message, because a shortened title could hold half an email or phone number."""
+    if first_message in (None, RESUME_MESSAGE):
+        return RESUME_TITLE
+    title = _short(_public(first_message, private))
+    return re.sub(r"\s*\[[^\]]*…$", "…", title)  # never end in half a "[... hidden]" label
+
+
+@router.get("/dashboard/summary")
 def summary(days: int = 30):
     try:
-        analysis.label_pending()
+        if _budget_left():
+            privacy.check_pending()
+            analysis.label_pending()
     except Exception as e:
         log.error("Labelling failed: %s", type(e).__name__)
     since = {"days": max(1, min(days, 365))}
@@ -295,7 +320,7 @@ def summary(days: int = 30):
         from messages m left join feedback f on f.message_id = m.id left join message_analysis a on a.message_id = m.id
         where m.role = 'assistant' and m.{in_range}
       )"""
-    return {
+    data = {
         "totals": db.one(
             f"""select (select count(*) from conversations where {in_range})::int as conversations,
                   (select count(*) from messages where role = 'user' and {in_range})::int as queries,
@@ -320,11 +345,12 @@ def summary(days: int = 30):
                   count(*) filter (where error is not null)::int as errors
                 from trace_steps where {in_range} and step <> 'eval_queries' group by 1 order by cost_usd desc, calls desc""", since),
         "unanswered": db.query(
-            replies + """ select r.id, r.created_at, (select content from messages p where p.conversation_id = r.conversation_id
+            replies + """ select r.id, r.conversation_id, r.created_at, (select content from messages p where p.conversation_id = r.conversation_id
                 and p.id < r.id and p.role = 'user' order by p.id desc limit 1) as question
               from r where unanswered order by r.id desc limit 20""", since),
         "conversations": db.query(
-            f"""select c.id, c.title, c.updated_at,
+            f"""select c.id, c.updated_at,
+                  (select content from messages m where m.conversation_id = c.id and m.role = 'user' order by m.id limit 1) as first_message,
                   (select count(*) from messages m where m.conversation_id = c.id and m.role = 'user')::int as queries,
                   coalesce(t.input_tokens, 0)::int as input_tokens, coalesce(t.output_tokens, 0)::int as output_tokens,
                   coalesce(t.cost_usd, 0)::float as cost_usd,
@@ -339,16 +365,40 @@ def summary(days: int = 30):
                 where c.updated_at > now() - make_interval(days => %(days)s)
                 order by c.updated_at desc limit 50""", since),
     }
+    private = _private([c["id"] for c in data["conversations"]] + [q["conversation_id"] for q in data["unanswered"]])
+    for q in data["unanswered"]:
+        q["question"] = _public(q["question"] or "", private[q.pop("conversation_id")])
+    for c in data["conversations"]:
+        c["title"] = _public_title(c.pop("first_message"), private[c["id"]])
+    return data
 
 
-@router.get("/admin/conversations/{conversation_id}", dependencies=[Depends(auth.require_admin)])
-def admin_conversation(conversation_id: UUID):
-    row = db.one("select id, title from conversations where id = %s", (conversation_id,))
-    if not row:
+@router.get("/dashboard/conversations/{conversation_id}")
+def public_conversation(conversation_id: UUID):
+    if not db.one("select 1 from conversations where id = %s", (conversation_id,)):
         raise HTTPException(404, "That chat was not found.")
     labels = db.query(
         """select a.message_id, a.question_type, a.sentiment, a.unanswered from message_analysis a
            join messages m on m.id = a.message_id where m.conversation_id = %s""", (conversation_id,))
     by_id = {x["message_id"]: x for x in labels}
-    messages = [{**m, "analysis": by_id.get(m["id"])} for m in _messages(conversation_id)]
-    return {**row, "messages": messages, "usage": _usage(conversation_id)}
+    private = _private([conversation_id])[conversation_id]
+    messages = _messages(conversation_id)
+    title = _public_title(next((m["content"] for m in messages if m["role"] == "user"), None), private)
+    for m in messages:
+        m["content"] = _public(m["content"], private)
+        m["jobs"] = [{**job, "reason": _public(job["reason"], private)} for job in m["jobs"]]
+        m["analysis"] = by_id.get(m["id"])
+    return {"id": conversation_id, "title": title, "messages": messages, "usage": _usage(conversation_id)}
+
+
+@router.get("/dashboard/messages/{message_id}/trace")
+def public_trace(message_id: int):
+    message = db.one("select conversation_id from messages where id = %s", (message_id,))
+    if not message:
+        raise HTTPException(404, "That message was not found.")
+    private = _private([message["conversation_id"]])[message["conversation_id"]]
+    steps = _trace(message_id)
+    for step in steps:
+        if "query" in step["detail"]:
+            step["detail"]["query"] = _public(step["detail"]["query"], private)
+    return steps

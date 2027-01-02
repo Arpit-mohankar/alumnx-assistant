@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { getJson, send } from "../api.js";
+import { getJson } from "../api.js";
 import { RATINGS, stepName } from "../chat/Message.jsx";
 import { day, dollars, number, time } from "../format.jsx";
 import { Bars, Days } from "./Charts.jsx";
@@ -22,39 +22,6 @@ function everyDay(rows, days) {
     const key = new Date(Date.now() - (days - i) * 86400000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     return byDay.get(key) ?? { day: key, tokens: 0, cost_usd: 0 };
   });
-}
-
-function Login({ onDone }) {
-  const [password, setPassword] = useState("");
-  const [problem, setProblem] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e) {
-    e.preventDefault();
-    setBusy(true);
-    setProblem("");
-    try {
-      await send("POST", "/admin/login", { password });
-      onDone();
-    } catch (error) {
-      setProblem(error.message);
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="dash login">
-      <form onSubmit={submit}>
-        <h1>Assistant dashboard</h1>
-        <p>For the Alumnx team. Sign in to see questions, feedback and costs.</p>
-        <label htmlFor="password">Password</label>
-        <input id="password" type="password" autoComplete="current-password" required autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
-        {problem && <p className="problem" role="alert">{problem}</p>}
-        <button className="solid" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-        <a href="/">Back to the chat</a>
-      </form>
-    </div>
-  );
 }
 
 function Totals({ totals }) {
@@ -211,7 +178,6 @@ const openChat = () => location.hash.slice(1);
 export default function Dashboard() {
   const [days, setDays] = useState(7);
   const [data, setData] = useState(null); // { days, ...summary }
-  const [signedOut, setSignedOut] = useState(false);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState("");
   const [chat, setChat] = useState(openChat);
@@ -220,11 +186,9 @@ export default function Dashboard() {
     setBusy(true);
     setProblem("");
     try {
-      setData({ days: range, ...(await getJson(`/admin/summary?days=${range}`)) });
-      setSignedOut(false);
+      setData({ days: range, ...(await getJson(`/dashboard/summary?days=${range}`)) });
     } catch (e) {
-      if (e.status === 401) setSignedOut(true);
-      else setProblem(e.message);
+      setProblem(e.message);
     } finally {
       setBusy(false);
     }
@@ -238,28 +202,17 @@ export default function Dashboard() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  async function signOut() {
-    try {
-      await send("POST", "/admin/logout");
-      setData(null);
-      setSignedOut(true);
-    } catch (e) {
-      setProblem(e.message);
-    }
-  }
-
-  if (signedOut) return <Login onDone={() => load(days)} />;
   return (
     <div className="dash">
       <div className="bar">
         <h1>Assistant dashboard</h1>
         <a href="/">Open chat</a>
-        <button onClick={signOut}>Sign out</button>
       </div>
       <div className="page">
+        <p className="note">Names, contact details and other personal details are hidden in the chats shown here.</p>
         {problem && <p className="problem" role="alert">{problem}</p>}
         {chat ? (
-          <Conversation key={chat} id={chat} onSignedOut={() => setSignedOut(true)} />
+          <Conversation key={chat} id={chat} />
         ) : (
           <>
             <div className="filters">

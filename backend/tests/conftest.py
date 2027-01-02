@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 os.environ.update(
     DATABASE_URL="postgresql://postgres:test@localhost:54329/postgres",
     GEMINI_FDE_TALENT_HUNT_KEY="fake", GEMINI_BASE_URL="http://localhost:1", ALUMNX_MCP_URL="http://localhost:1/mcp/secret-id",
-    APP_SECRET="test-secret", ADMIN_PASSWORD="correct-password", DAILY_BUDGET_USD="0.25",
+    APP_SECRET="test-secret", DAILY_BUDGET_USD="0.25",
 )
 
 import pytest
@@ -28,7 +28,8 @@ from main import app
 def database():
     db.query("drop schema public cascade; create schema public; create schema if not exists extensions")
     db.query("drop extension if exists vector")
-    db.query((ROOT / "supabase/migrations/0001_init.sql").read_text())
+    for migration in sorted((ROOT / "supabase/migrations").glob("*.sql")):
+        db.query(migration.read_text())
     for i in (1, 2):
         db.query("insert into kb_chunks (id, title, content, embedding) values (%s, %s, %s, %s::extensions.vector)",
                  (f"kb-0{i}", f"Section {i}", f"Fact {i}", str([float(i == 1)] + [0.1] * 767)))

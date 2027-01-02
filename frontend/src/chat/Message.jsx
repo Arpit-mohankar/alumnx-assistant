@@ -41,6 +41,7 @@ const STEP_NAMES = {
   read_resume: "Read resume",
   check_reply: "Check reply",
   classify: "Label for analytics",
+  find_private: "Find personal details to hide",
   embed_kb: "Load Knowledge Base",
 };
 export const stepName = (step) => STEP_NAMES[step] ?? step;

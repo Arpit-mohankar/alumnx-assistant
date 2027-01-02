@@ -19,7 +19,6 @@ GEMINI_BASE_URL = _required("GEMINI_BASE_URL")
 MCP_URL = _required("ALUMNX_MCP_URL")
 DATABASE_URL = _required("DATABASE_URL")
 APP_SECRET = _required("APP_SECRET")
-ADMIN_PASSWORD = _required("ADMIN_PASSWORD")
 DAILY_BUDGET_USD = float(os.environ.get("DAILY_BUDGET_USD") or 0.25)
 
 CHAT_MODEL = "gemini-3.1-flash-lite"

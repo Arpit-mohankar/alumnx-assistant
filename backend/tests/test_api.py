@@ -2,7 +2,7 @@ import json
 
 from fastapi.testclient import TestClient
 
-from app import analysis, auth, db
+from app import analysis, auth, db, privacy
 from app.trace import Trace
 from conftest import call_part, text_part
 from google.genai import errors
@@ -68,20 +68,15 @@ def test_chats_are_private_to_each_guest(guest, model):
 def test_forged_cookies_fail(guest):
     client = TestClient(app, cookies={"guest": "00000000-0000-0000-0000-000000000000.bad"})
     assert client.post("/api/chat", json={"text": "hi"}).status_code == 401
-    # A valid guest signature must not work as an admin cookie.
-    client = TestClient(app, cookies={"admin": auth.sign("guest", "9999999999")})
-    assert client.get("/api/admin/summary").status_code == 401
 
 
-def test_dashboard_needs_login_and_separates_human_from_ai(guest, model):
+def test_dashboard_is_open_and_separates_human_from_ai(guest, model):
     rated, unrated = ask(guest, model)["reply"]["id"], ask(guest, model)["reply"]["id"]
-    assert guest.get("/api/admin/summary").status_code == 401
-    assert guest.post("/api/admin/login", json={"password": "wrong"}).status_code == 401
     assert guest.put(f"/api/messages/{rated}/feedback", json={"rating": "not_happy"}).status_code == 204
-    assert guest.post("/api/admin/login", json={"password": "correct-password"}).status_code == 204
     label = {"question_type": "Programs and fees", "sentiment": "happy", "unanswered": True}
+    say_private(model)
     model.say(text_part(json.dumps({"labels": [{"id": rated, **label}, {"id": unrated, **label}, {"id": 999999, **label}]})))
-    data = guest.get("/api/admin/summary").json()
+    data = TestClient(app).get("/api/dashboard/summary").json()
     assert data["human"] == [{"label": "not_happy", "count": 1}]
     assert data["ai"] == [{"label": "happy", "count": 1}]
     assert data["agreement"] == {"both_known": 1, "same": 0}
@@ -91,6 +86,59 @@ def test_dashboard_needs_login_and_separates_human_from_ai(guest, model):
     # The shared labelling cost is split between the two replies.
     split = db.query("select input_tokens from trace_steps where step = 'classify'")
     assert [s["input_tokens"] for s in split] == [500, 500]
+
+
+def test_the_public_dashboard_hides_personal_details(guest, model):
+    secrets = ("rahul", "sharma", "gmail", "43210")
+    question = "My name is Rahul Sharma, rahul.s@gmail.com, 98765 43210. Do you have a hostel in Pune?"
+    model.say(call_part("search_kb", query="Does Rahul Sharma get a hostel? rahul.s@gmail.com"))
+    model.say(text_part("Hi Rahul! I don't have that. I can't write to rahul.s@gmail.com."))
+    result = events(guest.post("/api/chat", json={"text": question}))
+    chat, reply = result["start"]["conversation_id"], result["reply"]["id"]
+    say_private(model, names=["Rahul Sharma"])
+    label = {"id": reply, "question_type": "Other", "sentiment": "neutral", "unanswered": True}
+    model.say(text_part(json.dumps({"labels": [label]})))
+
+    stranger = TestClient(app)
+    summary = stranger.get("/api/dashboard/summary")
+    pages = [summary, stranger.get(f"/api/dashboard/conversations/{chat}"), stranger.get(f"/api/dashboard/messages/{reply}/trace")]
+    for page in pages:
+        assert page.status_code == 200
+        assert not [s for s in secrets if s in page.text.lower()], page.text
+    assert "hostel" in pages[0].json()["unanswered"][0]["question"] and "hostel" in pages[1].text
+    assert pages[0].json()["conversations"][0]["title"].startswith("My name is [name hidden]")
+
+    # The person who wrote it still sees their own chat in full, and nobody else can use those routes.
+    assert "rahul.s@gmail.com" in guest.get(f"/api/conversations/{chat}").text
+    stranger.get("/api/me")
+    assert stranger.get(f"/api/conversations/{chat}").status_code == 404
+    assert stranger.get(f"/api/messages/{reply}/trace").status_code == 404
+
+
+def test_public_refreshes_do_not_call_the_model_past_the_daily_budget(guest, model):
+    ask(guest, model)
+    db.query("insert into trace_steps (trace_id, step, cost_usd) values (%s, 'x', 0.3)", (Trace().id,))
+    model.seen.clear()
+    assert TestClient(app).get("/api/dashboard/summary").status_code == 200
+    assert model.seen == []
+
+
+def say_private(model, names=(), other=()):
+    """The model's privacy check of every message that is still waiting."""
+    waiting = db.query("select id from messages where role = 'user' and private is null")
+    found = [{"id": m["id"], "names": list(names), "other": list(other)} for m in waiting]
+    model.say(text_part(json.dumps({"messages": found})))
+
+
+def test_text_stays_hidden_until_the_privacy_check_has_run(guest, model):
+    chat = ask(guest, model, "i am priya sharma, what is the fee?")["start"]["conversation_id"]
+    model.say(errors.APIError(400, {"error": {"message": "no"}}))  # the check fails
+    stranger = TestClient(app)
+    summary = stranger.get("/api/dashboard/summary")
+    page = stranger.get(f"/api/dashboard/conversations/{chat}")
+    assert summary.status_code == 200 and page.status_code == 200
+    assert "priya" not in (summary.text + page.text).lower()
+    assert {m["content"] for m in page.json()["messages"]} == {privacy.WAITING}
 
 
 def say_label(model, message_id, sentiment):

@@ -33,7 +33,7 @@ function ReviewFooter({ message }) {
     if (steps) return setSteps(null);
     setProblem("");
     try {
-      setSteps(await getJson(`/messages/${message.id}/trace`));
+      setSteps(await getJson(`/dashboard/messages/${message.id}/trace`));
     } catch (e) {
       setProblem(e.message);
     }
@@ -56,15 +56,15 @@ function ReviewFooter({ message }) {
   );
 }
 
-export default function Conversation({ id, onSignedOut }) {
+export default function Conversation({ id }) {
   const [chat, setChat] = useState(null);
   const [problem, setProblem] = useState("");
 
   useEffect(() => {
     let current = true;
-    getJson(`/admin/conversations/${encodeURIComponent(id)}`)
+    getJson(`/dashboard/conversations/${encodeURIComponent(id)}`)
       .then((c) => current && setChat(c))
-      .catch((e) => current && (e.status === 401 ? onSignedOut() : setProblem(e.message)));
+      .catch((e) => current && setProblem(e.message));
     return () => { current = false; };
   }, [id]);
 

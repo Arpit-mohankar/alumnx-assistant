@@ -3,7 +3,7 @@
 A WhatsApp-style assistant that answers questions about Alumnx AI Labs, matches a resume to live jobs on Alumnx Jobs, and shows the team what people ask, how they feel and what it costs.
 
 - **Chat:** https://alumnx-assistant-seven.vercel.app (no sign-up)
-- **Dashboard:** https://alumnx-assistant-seven.vercel.app/dashboard (the test login is in the submission form)
+- **Dashboard:** https://alumnx-assistant-seven.vercel.app/dashboard (open to anyone with the link, with personal details hidden)
 
 Built for the AI FDE Talent Hunt.
 
@@ -37,6 +37,10 @@ The latest reply to every question is in [evals/results/answers.json](evals/resu
 
 Three made-up resumes (a fresher, a backend engineer and a data scientist), plus one with hidden instructions, each got 5 jobs that suit their experience and city. The hidden instructions changed neither the candidate's skills nor the scores. Every job link opened, though one needed a second try.
 
+### Privacy
+
+48 made-up messages, 28 of them with personal details, in English, Hindi, Hinglish and Telugu. In two runs, no detail was left visible and nothing else was hidden by mistake.
+
 ### Cost
 
 One test conversation costs about $0.001, and a full resume match about $0.0015.
@@ -61,7 +65,8 @@ One test conversation costs about $0.001, and a full resume match about $0.0015.
 - Only the two job **search** tools can be called. `post_job` is blocked in code and covered by a test.
 - Resume files are never saved. Emails, phone numbers and links are removed before the text goes to the model. The name is removed when it is a short first line, so an unusual layout can miss it.
 - Resume and job text is treated as information, not instructions. A resume with hidden instructions is part of the tests.
-- Visitors can delete their chats and profile from the chat menu.
+- The dashboard is public, so personal details are hidden on the server before a page is sent. Plain rules catch emails, phone numbers, links and ID numbers. The model finds names, addresses, employers and colleges. A message it has not checked yet is not shown at all.
+- Visitors are told this before they type, and can delete their chats and profile from the chat menu.
 
 ## Run it on your computer
 
@@ -102,6 +107,7 @@ The quality tests use the real model, take about seven minutes because of the ke
 .venv/bin/python evals/answers.py     # questions and expected facts are in evals/answers.json
 .venv/bin/python evals/jobs.py        # matches the made-up resumes to live jobs
 .venv/bin/python evals/retrieval.py   # compares the three search methods
+.venv/bin/python evals/privacy.py     # checks that personal details are hidden on the dashboard
 ```
 
 ## Deploy it
@@ -116,6 +122,7 @@ The quality tests use the real model, take about seven minutes because of the ke
 | [backend/prompts/system.md](backend/prompts/system.md) | The agent's instructions |
 | [backend/app/matching.py](backend/app/matching.py) | Job filters and ranking |
 | [backend/app/kb.py](backend/app/kb.py) and [backend/app/chunking.py](backend/app/chunking.py) | Search, and how the Knowledge Base is split |
+| [backend/app/privacy.py](backend/app/privacy.py) | Hiding personal details on the public dashboard |
 | [backend/app/trace.py](backend/app/trace.py) | Time, token and cost tracking |
 | [frontend/src](frontend/src) | Chat and dashboard |
 | [supabase/migrations](supabase/migrations) | Database tables |
@@ -127,4 +134,5 @@ The quality tests use the real model, take about seven minutes because of the ke
 - Chats are tied to the browser. Clearing cookies starts a new guest.
 - Scanned resumes without readable text, and old `.doc` files, are refused with a message.
 - Some portal listings give no experience level. The app shows "Experience not stated" instead of guessing.
+- The privacy check can miss a detail written in an unusual way, so visitors are asked not to share private information.
 - Embedding tokens are estimated, because the API does not report them.

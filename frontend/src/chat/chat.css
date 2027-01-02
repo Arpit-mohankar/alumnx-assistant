@@ -34,8 +34,6 @@ aside small { color: var(--muted); flex: none; }
 .resume-note { border-top: 1px solid var(--line); font-size: 14px; }
 .dashboard-link { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--line); color: var(--green); font-weight: 600; text-decoration: none; }
 .dashboard-link:hover { background: #f1faf7; }
-.dashboard-link span { flex: 1; }
-.dashboard-link small { font-weight: 400; }
 
 main > header { background: var(--green); color: #fff; }
 main > header :focus-visible { outline-color: #fff; }
@@ -101,6 +99,7 @@ sup { color: var(--link); font-size: 11px; font-weight: 600; margin-left: 1px; l
 .welcome p { padding: 12px 14px; background: #fff; border-radius: 9px; box-shadow: 0 1px 1px #0002; }
 .welcome button { padding: 11px 14px; background: #fff; border: 1px solid #b9d9d2; border-radius: 9px; color: var(--green); font-weight: 600; text-align: left; }
 .welcome button:hover:not(:disabled) { background: #f1faf7; }
+.welcome small { color: var(--muted); text-align: center; }
 
 form { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px max(8px, env(safe-area-inset-bottom)); background: var(--paper); }
 .field { flex: 1; display: flex; align-items: flex-end; min-width: 0; background: #fff; border-radius: 24px; padding-left: 18px; color: var(--muted); }

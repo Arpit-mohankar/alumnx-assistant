@@ -1,0 +1,3 @@
+# The dashboard is open to anyone with the link, but it should not appear in search results.
+User-agent: *
+Disallow: /dashboard
