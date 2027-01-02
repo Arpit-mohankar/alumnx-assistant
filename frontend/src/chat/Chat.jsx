@@ -167,6 +167,11 @@ export default function Chat() {
             Resume on file: {resume.title}, {resume.years} yrs
           </p>
         )}
+        <a className="dashboard-link" href="/dashboard">
+          <Icon name="chart" size={20} />
+          <span>Team dashboard</span>
+          <small>Login needed</small>
+        </a>
       </aside>
 
       <main>
@@ -186,6 +191,7 @@ export default function Chat() {
             <div>
               <button disabled={!chatId} onClick={(e) => (closeMenu(e), showUsage())}>Tokens and cost</button>
               <button disabled={Boolean(status)} onClick={(e) => (closeMenu(e), deleteDialog.current.showModal())}>Delete…</button>
+              <a href="/dashboard">Team dashboard</a>
             </div>
           </details>
         </header>

@@ -32,6 +32,10 @@ aside nav span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 aside small { color: var(--muted); flex: none; }
 .hint, .resume-note { padding: 14px 16px; color: var(--muted); }
 .resume-note { border-top: 1px solid var(--line); font-size: 14px; }
+.dashboard-link { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--line); color: var(--green); font-weight: 600; text-decoration: none; }
+.dashboard-link:hover { background: #f1faf7; }
+.dashboard-link span { flex: 1; }
+.dashboard-link small { font-weight: 400; }
 
 main > header { background: var(--green); color: #fff; }
 main > header :focus-visible { outline-color: #fff; }
@@ -44,8 +48,8 @@ main > header :focus-visible { outline-color: #fff; }
 .menu summary { list-style: none; cursor: pointer; }
 .menu summary::-webkit-details-marker { display: none; }
 .menu div { position: absolute; right: 0; top: 46px; z-index: 2; min-width: 180px; padding: 6px 0; background: #fff; color: var(--ink); border-radius: 8px; box-shadow: 0 3px 14px #0003; }
-.menu div button { width: 100%; padding: 11px 16px; text-align: left; }
-.menu div button:not(:disabled):hover { background: #f5f6f6; }
+.menu div button, .menu div a { display: block; width: 100%; padding: 11px 16px; color: inherit; text-align: left; text-decoration: none; }
+.menu div button:not(:disabled):hover, .menu div a:hover { background: #f5f6f6; }
 
 .messages { position: relative; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 16px max(16px, 6%); background: var(--paper); }
 .chip { align-self: center; margin: 6px 0; padding: 5px 12px; border-radius: 8px; background: #fff; color: var(--muted); font-size: 13px; box-shadow: 0 1px 1px #0001; }
